@@ -793,6 +793,31 @@ local j_3776 = SMODS.Joker{
     end
 }
 
+local function queue_pampa_removal(card)
+    if card.pampa_removal_queued then return end
+    card.pampa_removal_queued = true
+    G.E_MANAGER:add_event(Event({
+        func = function()
+            if card.area == G.jokers then
+                play_sound('tarot1')
+                card.T.r = -0.2
+                card:juice_up(0.3, 0.4)
+                card.states.drag.is = true
+                card.children.center.pinch.x = true
+                G.E_MANAGER:add_event(Event({trigger = 'after', delay = 0.3, blockable = false,
+                    func = function()
+                        if card.area == G.jokers then
+                            G.jokers:remove_card(card)
+                            card:remove()
+                        end
+                        return true
+                    end}))
+            end
+            return true
+        end
+    }))
+end
+
 local j_pampa = SMODS.Joker{
 	name = "Pampa",
 	key = "pampa",
@@ -825,6 +850,11 @@ local j_pampa = SMODS.Joker{
             if pseudorandom('Pampa') < G.GAME.probabilities.normal/card.ability.extra.odds then
                 -- Keep Pampa in the Joker area until cash-out has counted its bonus.
                 card.ability.extra.pending_destruction = true
+                -- An expiring Perishable Joker is debuffed before cash-out, so
+                -- its bonus callback will not run. Preserve its normal removal.
+                if card.ability.perishable and card.ability.perish_tally == 1 then
+                    queue_pampa_removal(card)
+                end
                 return {message = localize('pampa_bye')}
             end
             return {message = localize('k_safe_ex')}
@@ -832,27 +862,7 @@ local j_pampa = SMODS.Joker{
     end,
     calc_dollar_bonus = function(self, card)
         if card.ability.extra.pending_destruction and not card.pampa_removal_queued then
-            card.pampa_removal_queued = true
-            G.E_MANAGER:add_event(Event({
-                func = function()
-                    if card.area == G.jokers then
-                        play_sound('tarot1')
-                        card.T.r = -0.2
-                        card:juice_up(0.3, 0.4)
-                        card.states.drag.is = true
-                        card.children.center.pinch.x = true
-                        G.E_MANAGER:add_event(Event({trigger = 'after', delay = 0.3, blockable = false,
-                            func = function()
-                                if card.area == G.jokers then
-                                    G.jokers:remove_card(card)
-                                    card:remove()
-                                end
-                                return true
-                            end}))
-                    end
-                    return true
-                end
-            }))
+            queue_pampa_removal(card)
         end
         return card.ability.extra.money
     end
