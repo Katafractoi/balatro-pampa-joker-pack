@@ -819,10 +819,23 @@ local j_pampa = SMODS.Joker{
         return { vars = {center.ability.extra.money, ''..(G.GAME and G.GAME.probabilities.normal or 1), center.ability.extra.odds}}
 	end,
     calculate = function(self, card, context)
-        if context.end_of_round and not context.individual and not context.repetition and not context.blueprint then
+        if context.end_of_round and context.main_eval ~= false and not context.individual
+            and not context.repetition and not context.retrigger_joker_check and not context.retrigger_joker
+            and not context.blueprint and not card.ability.extra.pending_destruction then
             if pseudorandom('Pampa') < G.GAME.probabilities.normal/card.ability.extra.odds then
-                G.E_MANAGER:add_event(Event({
-                    func = function()
+                -- Keep Pampa in the Joker area until cash-out has counted its bonus.
+                card.ability.extra.pending_destruction = true
+                return {message = localize('pampa_bye')}
+            end
+            return {message = localize('k_safe_ex')}
+        end
+    end,
+    calc_dollar_bonus = function(self, card)
+        if card.ability.extra.pending_destruction and not card.pampa_removal_queued then
+            card.pampa_removal_queued = true
+            G.E_MANAGER:add_event(Event({
+                func = function()
+                    if card.area == G.jokers then
                         play_sound('tarot1')
                         card.T.r = -0.2
                         card:juice_up(0.3, 0.4)
@@ -830,24 +843,17 @@ local j_pampa = SMODS.Joker{
                         card.children.center.pinch.x = true
                         G.E_MANAGER:add_event(Event({trigger = 'after', delay = 0.3, blockable = false,
                             func = function()
+                                if card.area == G.jokers then
                                     G.jokers:remove_card(card)
                                     card:remove()
-                                    card = nil
-                                return true; end}))
-                        return true
+                                end
+                                return true
+                            end}))
                     end
-                }))
-                return {
-                    message = localize('pampa_bye')
-                }
-            else
-                return {
-                    message = localize('k_safe_ex')
-                }
-            end
+                    return true
+                end
+            }))
         end
-    end,
-    calc_dollar_bonus = function(self, card)
         return card.ability.extra.money
     end
 }
@@ -1354,7 +1360,9 @@ local j_open = SMODS.Joker{
         return { vars = { center.ability.extra.xmult_gain,math.max(1+center.ability.extra.n_played_suits*center.ability.extra.xmult_gain,1),suit_string }}
 	end,
     calculate = function(self, card, context)
-        if context.end_of_round and context.individual and context.repetition and not not context.blueprint then
+        if context.end_of_round and context.main_eval ~= false and not context.individual
+            and not context.repetition and not context.retrigger_joker_check and not context.retrigger_joker
+            and not context.blueprint then
             card.ability.extra.n_played_suits=0
             card.ability.extra.played_suits={}
         end
@@ -1364,7 +1372,8 @@ local j_open = SMODS.Joker{
                 card.ability.extra.played_suits={}
             end
 
-            if next(context.poker_hands["Flush"]) then
+            if context.poker_hands and next(context.poker_hands["Flush"] or {})
+                and context.scoring_hand and context.scoring_hand[1] then
                 --Get the flush suit
                 local suit
                 if context.scoring_hand[1]:is_suit('Hearts') then suit="Hearts" end
@@ -1379,7 +1388,7 @@ local j_open = SMODS.Joker{
                     end
                 end
                 -- if it's not there, add the suit to the list
-                if not is_here then 
+                if suit and not is_here then 
                     table.insert(card.ability.extra.played_suits, suit)
                     card.ability.extra.n_played_suits=card.ability.extra.n_played_suits+1
                 end
