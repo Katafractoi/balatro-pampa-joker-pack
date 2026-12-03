@@ -415,7 +415,9 @@ local j_sliding = SMODS.Joker{
         return { vars = {center.ability.extra.mult_gain, center.ability.extra.chip_gain, center.ability.extra.mult, center.ability.extra.chips}}
 	end,
     calculate = function(self, card, context)
-		if context.end_of_round  and G.GAME.blind.boss then
+		if context.end_of_round and context.main_eval ~= false and not context.individual
+            and not context.repetition and not context.retrigger_joker_check and not context.retrigger_joker
+            and not context.blueprint and G.GAME.blind.boss then
             card.ability.extra.mult = 0
             card.ability.extra.chips = 0
             return {
@@ -1641,8 +1643,8 @@ function Card.set_ability(self, center, initial, delay_sprites)
 end
 
 local calculate_jokerref = Card.calculate_joker
-function Card.calculate_joker(self, context)
-    local calc_ref = calculate_jokerref(self, context)
+function Card.calculate_joker(self, context, ...)
+    local calc_ref, calc_triggered = calculate_jokerref(self, context, ...)
     if self.ability.set == "Joker" and not self.debuff then
         if context.open_booster then
         elseif context.buying_card then
@@ -1748,19 +1750,21 @@ function Card.calculate_joker(self, context)
         else
             if context.cardarea == G.jokers then
                 if context.before then
-                    if self.ability.name == 'Mathurine' then
+                    if self.ability.name == 'Mathurine' and not context.blueprint and not context.retrigger_joker then
                         self.ability.extra.already_moved=false
                     end
                 elseif context.after then
-                    if self.ability.name == 'Mathurine' and not self.ability.extra.already_moved then --mathurine moves at the end of round, only once to prevent infinite moving loop
+                    if self.ability.name == 'Mathurine' and not context.blueprint and not context.retrigger_joker
+                        and not self.ability.extra.already_moved then -- Move once after each hand.
                             self.ability.extra.already_moved=true
                             G.E_MANAGER:add_event(Event({ func = function()
-                                for i = 1, #G.jokers.cards do
-                                    G.jokers.cards[i].pinned=false
-                                end
                                 local mathurine_pos
                                 for i = 1, #G.jokers.cards do
-                                    if G.jokers.cards[i].ability.name == 'Mathurine' then mathurine_pos=i end
+                                    if G.jokers.cards[i] == self then mathurine_pos=i; break end
+                                end
+                                if not mathurine_pos then return true end
+                                for i = 1, #G.jokers.cards do
+                                    G.jokers.cards[i].pinned=false
                                 end
                                 if mathurine_pos <#G.jokers.cards then
                                     G.jokers.cards[mathurine_pos], G.jokers.cards[mathurine_pos+1] = G.jokers.cards[mathurine_pos+1], G.jokers.cards[mathurine_pos]
@@ -1781,7 +1785,7 @@ function Card.calculate_joker(self, context)
         end
     end
 
-    return calc_ref
+    return calc_ref, calc_triggered
 end
 
 local mod_path = SMODS.current_mod.path
